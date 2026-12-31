@@ -5,70 +5,33 @@ import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "./user-menu";
+import { CreateNotebookDialog, type NotebookData } from "./create-notebook-dialog";
+import { NotebookCard, type NotebookCardData } from "./notebook-card";
 import { Search, Plus, BookOpen } from "lucide-react";
-import { cn } from "@/lib/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-export interface Notebook {
-  id: string;
-  title: string;
-  updatedAt: Date;
-  pageCount?: number;
-}
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface NotebookShelfProps {
   user: { name?: string | null; email: string };
-  notebooks: Notebook[];
+  notebooks: NotebookCardData[];
 }
 
-// ---------------------------------------------------------------------------
-// Notebook cover palette — deterministic from notebook ID
-// ---------------------------------------------------------------------------
-const COVER_PALETTES = [
-  { from: "from-sky-500",    to: "to-indigo-600",  ring: "ring-sky-500/30"    },
-  { from: "from-violet-500", to: "to-purple-700",  ring: "ring-violet-500/30" },
-  { from: "from-rose-500",   to: "to-pink-700",    ring: "ring-rose-500/30"   },
-  { from: "from-amber-400",  to: "to-orange-600",  ring: "ring-amber-400/30"  },
-  { from: "from-emerald-400",to: "to-teal-600",    ring: "ring-emerald-400/30"},
-  { from: "from-cyan-400",   to: "to-blue-600",    ring: "ring-cyan-400/30"   },
-  { from: "from-fuchsia-500",to: "to-pink-600",    ring: "ring-fuchsia-500/30"},
-  { from: "from-lime-400",   to: "to-green-600",   ring: "ring-lime-400/30"   },
-];
-
-function paletteFor(id: string) {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  return COVER_PALETTES[hash % COVER_PALETTES.length];
-}
-
-function formatDate(d: Date) {
-  const diff = Date.now() - d.getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1)  return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24)  return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7)  return `${days}d ago`;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function firstNameOf(name: string | null | undefined): string {
   if (!name?.trim()) return "";
   return name.trim().split(/\s+/)[0];
 }
 
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
+// ─── App logo (stable sub-component) ─────────────────────────────────────────
 
 function AppLogo() {
   return (
     <Link href="/dashboard" className="flex items-center gap-2.5 shrink-0">
-      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500
-                      flex items-center justify-center shadow-lg shadow-sky-500/20">
+      <div
+        className="w-8 h-8 rounded-xl flex items-center justify-center shadow-lg"
+        style={{ background: "linear-gradient(135deg,#38bdf8,#6366f1)", boxShadow: "0 4px 14px rgba(56,189,248,0.25)" }}
+      >
         <BookOpen className="size-4 text-white" />
       </div>
       <span className="text-white font-bold text-base tracking-tight hidden sm:block">
@@ -77,6 +40,8 @@ function AppLogo() {
     </Link>
   );
 }
+
+// ─── Create card ─────────────────────────────────────────────────────────────
 
 function CreateNotebookCard({ onClick }: { onClick: () => void }) {
   return (
@@ -87,8 +52,10 @@ function CreateNotebookCard({ onClick }: { onClick: () => void }) {
                  hover:border-sky-500 hover:bg-sky-500/5
                  transition-all duration-200 cursor-pointer"
     >
-      <div className="w-12 h-12 rounded-full bg-zinc-800 group-hover:bg-sky-500/20
-                      flex items-center justify-center mb-3 transition-colors">
+      <div
+        className="w-12 h-12 rounded-full flex items-center justify-center mb-3 transition-colors"
+        style={{ background: "#27272a" }}
+      >
         <Plus className="size-6 text-zinc-500 group-hover:text-sky-400 transition-colors" />
       </div>
       <span className="text-sm font-medium text-zinc-500 group-hover:text-sky-400 transition-colors">
@@ -98,104 +65,52 @@ function CreateNotebookCard({ onClick }: { onClick: () => void }) {
   );
 }
 
-function NotebookCard({ notebook }: { notebook: Notebook }) {
-  const palette = paletteFor(notebook.id);
+// ─── Main component ───────────────────────────────────────────────────────────
 
-  return (
-    <Link
-      href={`/notebook/${notebook.id}`}
-      className="group flex flex-col gap-3 cursor-pointer"
-    >
-      {/* Cover */}
-      <div
-        className={cn(
-          "relative aspect-[3/4] rounded-2xl overflow-hidden",
-          "ring-1 ring-white/5",
-          "group-hover:ring-2 transition-all duration-200",
-          palette.ring
-        )}
-      >
-        {/* Gradient background */}
-        <div
-          className={cn(
-            "absolute inset-0 bg-gradient-to-br opacity-90",
-            palette.from,
-            palette.to
-          )}
-        />
-
-        {/* Subtle texture lines */}
-        <div className="absolute inset-0 opacity-10"
-          style={{
-            backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 24px, rgba(255,255,255,0.4) 24px, rgba(255,255,255,0.4) 25px)",
-          }}
-        />
-
-        {/* Spine accent */}
-        <div className="absolute left-0 top-0 bottom-0 w-3 bg-black/20 backdrop-blur-[1px]" />
-
-        {/* Title on cover */}
-        <div className="absolute inset-0 flex flex-col justify-end p-4">
-          <p className="text-white font-semibold text-sm leading-snug line-clamp-3 drop-shadow-md">
-            {notebook.title}
-          </p>
-        </div>
-
-        {/* Hover overlay */}
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-      </div>
-
-      {/* Meta below cover */}
-      <div className="px-0.5">
-        <p className="text-sm font-medium text-zinc-200 leading-tight truncate group-hover:text-white transition-colors">
-          {notebook.title}
-        </p>
-        <div className="flex items-center justify-between mt-1">
-          <span className="text-xs text-zinc-500">
-            {formatDate(notebook.updatedAt)}
-          </span>
-          {notebook.pageCount !== undefined && (
-            <span className="text-xs text-zinc-600">
-              {notebook.pageCount} {notebook.pageCount === 1 ? "page" : "pages"}
-            </span>
-          )}
-        </div>
-      </div>
-    </Link>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Main exported component
-// ---------------------------------------------------------------------------
-export function NotebookShelf({ user, notebooks }: NotebookShelfProps) {
+export function NotebookShelf({ user, notebooks: initialNotebooks }: NotebookShelfProps) {
+  const [notebooks, setNotebooks] = useState<NotebookCardData[]>(initialNotebooks);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [query, setQuery] = useState("");
-
-  const filtered = query.trim()
-    ? notebooks.filter((n) =>
-        n.title.toLowerCase().includes(query.toLowerCase())
-      )
-    : notebooks;
 
   const firstName = firstNameOf(user.name);
 
-  function handleCreateNotebook() {
-    // Placeholder — notebook creation logic comes in the next step
-    console.log("Create notebook clicked");
+  const filtered = query.trim()
+    ? notebooks.filter((n) => n.title.toLowerCase().includes(query.toLowerCase()))
+    : notebooks;
+
+  function handleCreated(raw: NotebookData) {
+    const card: NotebookCardData = {
+      id: raw.id,
+      title: raw.title,
+      coverUrl: raw.coverUrl,
+      coverColor: raw.coverColor,
+      updatedAt: raw.updatedAt,
+    };
+    setNotebooks((prev) => [card, ...prev]);
+  }
+
+  function handleRenamed(id: string, newTitle: string) {
+    setNotebooks((prev) =>
+      prev.map((n) => n.id === id ? { ...n, title: newTitle, updatedAt: new Date().toISOString() } : n)
+    );
+  }
+
+  function handleDeleted(id: string) {
+    setNotebooks((prev) => prev.filter((n) => n.id !== id));
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] flex flex-col">
-      {/* ------------------------------------------------------------------ */}
-      {/* Header                                                              */}
-      {/* ------------------------------------------------------------------ */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06]
-                         bg-[#09090b]/80 backdrop-blur-md">
+    <div className="min-h-screen flex flex-col" style={{ background: "#09090b" }}>
+
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <header
+        className="sticky top-0 z-30 border-b"
+        style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(9,9,11,0.85)", backdropFilter: "blur(12px)" }}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-3">
-          {/* Left — logo */}
           <AppLogo />
 
-          {/* Centre — search */}
+          {/* Search */}
           <div className="flex-1 max-w-sm mx-auto relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-500 pointer-events-none" />
             <Input
@@ -209,43 +124,37 @@ export function NotebookShelf({ user, notebooks }: NotebookShelfProps) {
             />
           </div>
 
-          {/* Right — create + avatar */}
+          {/* Right controls */}
           <div className="flex items-center gap-2 shrink-0">
             <Button
-              onClick={handleCreateNotebook}
+              onClick={() => setDialogOpen(true)}
               size="sm"
               className="h-8 gap-1.5 bg-sky-500 hover:bg-sky-400 text-white
-                         font-semibold text-sm shadow-lg shadow-sky-500/20
-                         transition-colors hidden sm:flex"
+                         font-semibold text-sm shadow-lg shadow-sky-500/20 hidden sm:flex"
             >
               <Plus className="size-3.5" />
               New Notebook
             </Button>
-
-            {/* Mobile create icon */}
             <button
-              onClick={handleCreateNotebook}
+              onClick={() => setDialogOpen(true)}
               className="sm:hidden size-8 rounded-lg bg-sky-500 hover:bg-sky-400
                          flex items-center justify-center transition-colors"
             >
               <Plus className="size-4 text-white" />
             </button>
-
             <UserMenu name={user.name} email={user.email} />
           </div>
         </div>
       </header>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Main                                                                */}
-      {/* ------------------------------------------------------------------ */}
+      {/* ── Main ───────────────────────────────────────────────────────── */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-10">
 
         {/* Greeting */}
         <div className="mb-10">
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
             {firstName ? (
-              <>Good to see you, <span className="text-sky-400">{firstName}</span> 👋</>
+              <>Good to see you, <span style={{ color: "#38bdf8" }}>{firstName}</span> 👋</>
             ) : (
               <>Your Notebooks</>
             )}
@@ -257,134 +166,121 @@ export function NotebookShelf({ user, notebooks }: NotebookShelfProps) {
           </p>
         </div>
 
-        {/* ── Empty state (no notebooks at all) ─────────────────────────── */}
+        {/* ── Empty state ─────────────────────────────────────────────── */}
         {notebooks.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             {/* Illustrated shelf */}
             <div className="relative mb-8 select-none">
-              {/* Shelf plank */}
-              <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-64 h-2.5
-                              rounded-full bg-zinc-800 shadow-[0_4px_16px_rgba(0,0,0,0.5)]" />
-              {/* Ghost books */}
+              <div
+                className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-64 h-2.5 rounded-full"
+                style={{ background: "#27272a", boxShadow: "0 4px 16px rgba(0,0,0,0.5)" }}
+              />
               <div className="flex items-end gap-2 pb-3">
                 {[
-                  { h: "h-24", w: "w-10", opacity: "opacity-[0.07]", rotate: "-rotate-2",  delay: "" },
-                  { h: "h-32", w: "w-9",  opacity: "opacity-[0.05]", rotate: "rotate-1",   delay: "" },
-                  { h: "h-20", w: "w-11", opacity: "opacity-[0.07]", rotate: "-rotate-1",  delay: "" },
+                  { h: 96,  w: 40, o: 0.07, r: -2 },
+                  { h: 128, w: 36, o: 0.05, r:  1 },
+                  { h: 80,  w: 44, o: 0.07, r: -1 },
                 ].map((b, i) => (
-                  <div
-                    key={i}
-                    className={`${b.h} ${b.w} ${b.opacity} ${b.rotate}
-                                rounded-sm bg-white origin-bottom`}
-                  />
+                  <div key={i} style={{ height: b.h, width: b.w, opacity: b.o, transform: `rotate(${b.r}deg)`, borderRadius: 4, background: "white", transformOrigin: "bottom" }} />
                 ))}
 
-                {/* Centre glowing "+" book */}
+                {/* Glowing create book */}
                 <button
-                  onClick={handleCreateNotebook}
-                  className="group relative h-36 w-14 rounded-lg origin-bottom
-                             bg-gradient-to-br from-sky-500 to-indigo-600
-                             shadow-[0_0_32px_rgba(56,189,248,0.35)]
-                             hover:shadow-[0_0_48px_rgba(56,189,248,0.55)]
-                             hover:-translate-y-2 transition-all duration-300
-                             cursor-pointer -rotate-1 hover:rotate-0 mx-1"
+                  onClick={() => setDialogOpen(true)}
+                  className="group relative rounded-lg cursor-pointer mx-1"
+                  style={{
+                    height: 144, width: 56,
+                    background: "linear-gradient(135deg,#0ea5e9,#6366f1)",
+                    boxShadow: "0 0 32px rgba(56,189,248,0.35)",
+                    transform: "rotate(-1deg)",
+                    transition: "all 0.3s",
+                    transformOrigin: "bottom",
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.transform = "rotate(0deg) translateY(-8px)";
+                    (e.currentTarget as HTMLElement).style.boxShadow = "0 0 48px rgba(56,189,248,0.55)";
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.transform = "rotate(-1deg)";
+                    (e.currentTarget as HTMLElement).style.boxShadow = "0 0 32px rgba(56,189,248,0.35)";
+                  }}
                 >
-                  {/* Spine */}
-                  <div className="absolute left-0 top-0 bottom-0 w-2.5 bg-black/20 rounded-l-lg" />
-                  {/* Lines texture */}
-                  <div className="absolute inset-0 rounded-lg opacity-10"
-                    style={{
-                      backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 10px, rgba(255,255,255,0.5) 10px, rgba(255,255,255,0.5) 11px)",
-                    }}
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Plus className="size-6 text-white drop-shadow-md group-hover:scale-110 transition-transform" />
+                  <div style={{ position:"absolute", left:0, top:0, bottom:0, width:10, background:"rgba(0,0,0,0.2)", borderTopLeftRadius:8, borderBottomLeftRadius:8 }} />
+                  <div style={{ position:"absolute", inset:0, borderRadius:8, opacity:0.1, backgroundImage:"repeating-linear-gradient(0deg,transparent,transparent 10px,rgba(255,255,255,0.5) 10px,rgba(255,255,255,0.5) 11px)" }} />
+                  <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center" }}>
+                    <Plus style={{ width:24, height:24, color:"white", filter:"drop-shadow(0 2px 4px rgba(0,0,0,0.3))" }} />
                   </div>
                 </button>
 
                 {[
-                  { h: "h-28", w: "w-9",  opacity: "opacity-[0.05]", rotate: "rotate-2",   delay: "" },
-                  { h: "h-20", w: "w-10", opacity: "opacity-[0.07]", rotate: "-rotate-1",  delay: "" },
-                  { h: "h-24", w: "w-8",  opacity: "opacity-[0.05]", rotate: "rotate-1",   delay: "" },
+                  { h: 112, w: 36, o: 0.05, r:  2 },
+                  { h: 80,  w: 40, o: 0.07, r: -1 },
+                  { h: 96,  w: 32, o: 0.05, r:  1 },
                 ].map((b, i) => (
-                  <div
-                    key={i}
-                    className={`${b.h} ${b.w} ${b.opacity} ${b.rotate}
-                                rounded-sm bg-white origin-bottom`}
-                  />
+                  <div key={i} style={{ height: b.h, width: b.w, opacity: b.o, transform: `rotate(${b.r}deg)`, borderRadius: 4, background: "white", transformOrigin: "bottom" }} />
                 ))}
               </div>
             </div>
 
-            {/* Text */}
-            <h2 className="text-xl font-semibold text-white mb-2">
-              Your shelf is empty
-            </h2>
+            <h2 className="text-xl font-semibold text-white mb-2">Your shelf is empty</h2>
             <p className="text-zinc-500 text-sm max-w-xs mb-8 leading-relaxed">
-              Notebooks keep your notes, ideas, and AI conversations
-              organised in one place. Create your first one now.
+              Notebooks keep your notes, ideas, and AI conversations organised. Create your first one now.
             </p>
 
-            {/* Primary CTA */}
             <Button
-              onClick={handleCreateNotebook}
-              className="gap-2 bg-sky-500 hover:bg-sky-400 text-white font-semibold
-                         px-6 shadow-lg shadow-sky-500/25 transition-colors"
+              onClick={() => setDialogOpen(true)}
+              className="gap-2 bg-sky-500 hover:bg-sky-400 text-white font-semibold px-6"
+              style={{ boxShadow: "0 8px 24px rgba(14,165,233,0.25)" }}
             >
               <Plus className="size-4" />
               Create your first notebook
             </Button>
 
-            {/* Hint */}
             <p className="mt-4 text-xs text-zinc-700">
               You can also press{" "}
-              <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700
-                              text-zinc-400 font-mono text-[11px]">
-                N
-              </kbd>{" "}
-              anywhere on this page
+              <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-400 font-mono text-[11px]">N</kbd>
+              {" "}anywhere on this page
             </p>
           </div>
         )}
 
-        {/* ── Populated shelf ───────────────────────────────────────────── */}
+        {/* ── Populated shelf ─────────────────────────────────────────── */}
         {notebooks.length > 0 && (
           <>
-            {/* Search returns no results */}
             {filtered.length === 0 && query.trim() ? (
               <div className="flex flex-col items-center justify-center py-24 text-center">
                 <div className="text-4xl mb-4">🔍</div>
-                <p className="text-zinc-400 font-medium">
-                  No notebooks match &ldquo;{query}&rdquo;
-                </p>
+                <p className="text-zinc-400 font-medium">No notebooks match &ldquo;{query}&rdquo;</p>
                 <button
                   onClick={() => setQuery("")}
-                  className="mt-3 text-sm text-sky-400 hover:text-sky-300
-                             underline underline-offset-4"
+                  className="mt-3 text-sm text-sky-400 hover:text-sky-300 underline underline-offset-4"
                 >
                   Clear search
                 </button>
               </div>
             ) : (
-              <div
-                className="grid gap-6"
-                style={{
-                  gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))",
-                }}
-              >
-                {/* Create card — always first when not searching */}
-                {!query.trim() && (
-                  <CreateNotebookCard onClick={handleCreateNotebook} />
-                )}
-
-                {filtered.map((notebook) => (
-                  <NotebookCard key={notebook.id} notebook={notebook} />
+              <div className="grid gap-6" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(148px,1fr))" }}>
+                {!query.trim() && <CreateNotebookCard onClick={() => setDialogOpen(true)} />}
+                {filtered.map((n) => (
+                  <NotebookCard
+                    key={n.id}
+                    notebook={n}
+                    onRenamed={handleRenamed}
+                    onDeleted={handleDeleted}
+                  />
                 ))}
               </div>
             )}
           </>
         )}
       </main>
+
+      {/* ── Dialog ─────────────────────────────────────────────────────── */}
+      <CreateNotebookDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onCreated={handleCreated}
+      />
     </div>
   );
 }
