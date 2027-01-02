@@ -147,7 +147,7 @@ export function WorkspaceShell({
         </div>
 
         {/* Floating drawing toolbar */}
-        <DrawingToolbar />
+        <DrawingToolbar activePageId={activePageId} />
       </div>
     </CanvasProvider>
   );
