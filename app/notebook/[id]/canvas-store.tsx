@@ -60,6 +60,20 @@ export interface CanvasElement {
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
+/**
+ * Elements proposed by the AI agent. They are drawn as an outlined preview and
+ * only enter the document (as one undo step) when the user presses Keep.
+ */
+export interface Proposal {
+  /** Page the adds / updates belong to. */
+  pageId: string;
+  adds: CanvasElement[];
+  /** Patches for existing elements, keyed by element id. */
+  updates: Record<string, Partial<CanvasElement>>;
+  /** Content for pages that do not exist yet; created on Keep. */
+  newPages: { title?: string; elements: CanvasElement[] }[];
+}
+
 // ─── Context shape ────────────────────────────────────────────────────────────
 
 interface CanvasCtx {
@@ -80,6 +94,13 @@ interface CanvasCtx {
   /** Push one undo step before a continuous gesture (drag / resize). */
   beginChange: (pageId: string) => void;
   deleteElements: (pageId: string, ids: string[]) => void;
+  /** Apply any change to a page as ONE undo step. */
+  update: (pageId: string, fn: (els: CanvasElement[]) => CanvasElement[]) => void;
+  isLoaded: (pageId: string) => boolean;
+  /** Mark a brand-new page as loaded (empty) so it is not fetched and then overwritten. */
+  ensureLoaded: (pageId: string) => void;
+  proposal: Proposal | null;
+  setProposal: (p: Proposal | null) => void;
   /** Replace a page's elements without an undo step (call beginChange first). */
   mutateElements: (pageId: string, els: CanvasElement[]) => void;
   setElements: (pageId: string, els: CanvasElement[]) => void;
@@ -117,6 +138,7 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [stickyColor, setStickyColor] = useState("yellow");
+  const [proposal, setProposal] = useState<Proposal | null>(null);
 
   // Mutable data lives in refs so handlers never read stale closures.
   const elementsRef = useRef<Record<string, CanvasElement[]>>({});
@@ -254,6 +276,29 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
     scheduleSave(pageId);
   }
 
+  function update(pageId: string, fn: (els: CanvasElement[]) => CanvasElement[]) {
+    const prev = elementsRef.current[pageId] ?? [];
+    pushUndo(pageId, prev);
+    // New elements (no zIndex yet) go on top, in order
+    let top = prev.reduce((m, e) => Math.max(m, e.zIndex), 0);
+    const next = fn(prev).map((e) => (e.zIndex > 0 || prev.some((p) => p.id === e.id) ? e : { ...e, zIndex: ++top }));
+    elementsRef.current[pageId] = next;
+    typingOpen.current[pageId] = false;
+    rerender();
+    scheduleSave(pageId);
+  }
+
+  function isLoaded(pageId: string) {
+    return loadedPages.current.has(pageId);
+  }
+
+  function ensureLoaded(pageId: string) {
+    if (loadedPages.current.has(pageId)) return;
+    elementsRef.current[pageId] = [];
+    savedRefs.current[pageId] = new Map();
+    loadedPages.current.add(pageId);
+  }
+
   function mutateElements(pageId: string, els: CanvasElement[]) {
     elementsRef.current[pageId] = els;
     rerender();
@@ -347,6 +392,11 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
     updateMany,
     beginChange,
     deleteElements,
+    update,
+    isLoaded,
+    ensureLoaded,
+    proposal,
+    setProposal,
     mutateElements,
     setElements,
     selectedIds,

@@ -78,17 +78,24 @@ function ShapeEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
   const fill = (el.props.fill as string) ?? "transparent";
   const stroke = (el.props.stroke as string) ?? "#38bdf8";
   const strokeWidth = ((el.props.strokeWidth as number) ?? 2) * zoom;
+  const label = el.props.label as string | undefined;
   const w = el.width * zoom;
   const h = el.height * zoom;
 
   if (shape === "line" || shape === "arrow") {
     const arrowHead = shape === "arrow";
+    const dir = el.props.dir as string | undefined; // straight lines set by the AI agent
+    const sw = strokeWidth;
+    let x1 = el.props.flipX ? w - sw : sw;
+    let y1 = el.props.flipY ? h - sw : sw;
+    let x2 = el.props.flipX ? sw : w - sw;
+    let y2 = el.props.flipY ? sw : h - sw;
+    if (dir === "right") { x1 = sw; x2 = w - sw; y1 = y2 = h / 2; }
+    if (dir === "left") { x1 = w - sw; x2 = sw; y1 = y2 = h / 2; }
+    if (dir === "down") { y1 = sw; y2 = h - sw; x1 = x2 = w / 2; }
+    if (dir === "up") { y1 = h - sw; y2 = sw; x1 = x2 = w / 2; }
     return (
-      <svg
-        width={w}
-        height={h}
-        style={{ position: "absolute", top: 0, left: 0, overflow: "visible" }}
-      >
+      <svg width={w} height={h} style={{ position: "absolute", top: 0, left: 0, overflow: "visible" }}>
         <defs>
           {arrowHead && (
             <marker id={`arrow-${el.id}`} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -97,10 +104,10 @@ function ShapeEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
           )}
         </defs>
         <line
-          x1={el.props.flipX ? w - strokeWidth : strokeWidth}
-          y1={el.props.flipY ? h - strokeWidth : strokeWidth}
-          x2={el.props.flipX ? strokeWidth : w - strokeWidth}
-          y2={el.props.flipY ? strokeWidth : h - strokeWidth}
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
           stroke={stroke}
           strokeWidth={strokeWidth}
           markerEnd={arrowHead ? `url(#arrow-${el.id})` : undefined}
@@ -109,39 +116,66 @@ function ShapeEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
     );
   }
 
+  const caption = label ? (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        textAlign: "center",
+        padding: 6 * zoom,
+        overflow: "hidden",
+        fontSize: 13 * zoom,
+        lineHeight: 1.25,
+        fontFamily: "system-ui, sans-serif",
+        color: "#0f172a",
+        pointerEvents: "none",
+      }}
+    >
+      {label}
+    </div>
+  ) : null;
+
   if (shape === "ellipse") {
     return (
-      <svg width={w} height={h} style={{ position: "absolute", top: 0, left: 0 }}>
-        <ellipse
-          cx={w / 2}
-          cy={h / 2}
-          rx={w / 2 - strokeWidth}
-          ry={h / 2 - strokeWidth}
-          fill={fill}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-        />
-      </svg>
+      <>
+        <svg width={w} height={h} style={{ position: "absolute", top: 0, left: 0 }}>
+          <ellipse
+            cx={w / 2}
+            cy={h / 2}
+            rx={w / 2 - strokeWidth}
+            ry={h / 2 - strokeWidth}
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+          />
+        </svg>
+        {caption}
+      </>
     );
   }
 
   // Default: rect
   return (
-    <svg width={w} height={h} style={{ position: "absolute", top: 0, left: 0 }}>
-      <rect
-        x={strokeWidth / 2}
-        y={strokeWidth / 2}
-        width={w - strokeWidth}
-        height={h - strokeWidth}
-        rx={4 * zoom}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-      />
-    </svg>
+    <>
+      <svg width={w} height={h} style={{ position: "absolute", top: 0, left: 0 }}>
+        <rect
+          x={strokeWidth / 2}
+          y={strokeWidth / 2}
+          width={w - strokeWidth}
+          height={h - strokeWidth}
+          rx={4 * zoom}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+        />
+      </svg>
+      {caption}
+    </>
   );
 }
-
 // ─── Text box ─────────────────────────────────────────────────────────────────
 
 function TextEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
@@ -167,6 +201,7 @@ function TextEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
         resize: "none",
         padding: `${6 * zoom}px`,
         fontSize: ((el.props.fontSize as number) ?? 14) * zoom,
+        fontWeight: el.props.bold ? 700 : 400,
         color: (el.props.color as string) ?? "#1e293b",
         fontFamily: "system-ui, sans-serif",
         boxSizing: "border-box",
@@ -667,6 +702,8 @@ interface CanvasElementViewProps {
   activeTool: string;
   onMouseDown: (e: React.MouseEvent, elId: string) => void;
   onResizeStart: (e: React.MouseEvent, elId: string, handle: string) => void;
+  /** AI proposal: dashed outline, not interactive, waiting for Keep / Discard. */
+  preview?: boolean;
 }
 
 export function CanvasElementView({
@@ -676,6 +713,7 @@ export function CanvasElementView({
   activeTool,
   onMouseDown,
   onResizeStart,
+  preview = false,
 }: CanvasElementViewProps) {
   const isSelectTool = activeTool === "select" || activeTool === "lasso";
 
@@ -733,9 +771,10 @@ export function CanvasElementView({
         zIndex: el.zIndex + 10,
         cursor: isSelectTool ? "move" : "default",
         // Strokes are hit-tested on their painted path only (see StrokeSvg)
-        pointerEvents: isSelectTool && el.kind !== "stroke" ? "auto" : "none",
+        pointerEvents: !preview && isSelectTool && el.kind !== "stroke" ? "auto" : "none",
         touchAction: isSelectTool ? "none" : undefined,
-        outline: isSelected ? `2px solid #38bdf8` : "none",
+        outline: preview ? "2px dashed #8b5cf6" : isSelected ? `2px solid #38bdf8` : "none",
+        boxShadow: preview ? "0 0 0 4px rgba(139,92,246,0.14)" : undefined,
         outlineOffset: 2,
         boxSizing: "border-box",
         userSelect: isSelectTool ? "none" : undefined,
@@ -748,7 +787,7 @@ export function CanvasElementView({
           width: "100%",
           height: "100%",
           pointerEvents:
-            el.kind === "stroke" ? "none"
+            preview || el.kind === "stroke" ? "none"
             : isSelectTool && (isSelected || el.kind === "image" || el.kind === "shape") ? "auto" : "none",
         }}
       >

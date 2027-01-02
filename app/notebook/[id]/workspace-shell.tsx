@@ -7,6 +7,9 @@ import { PageCanvas, type PageData } from "./page-canvas";
 import { DrawingToolbar } from "./drawing-toolbar";
 import { CanvasProvider } from "./canvas-store";
 import { CanvasShortcuts } from "./canvas-shortcuts";
+import { AgentPanel } from "@/components/workspace/agent-panel";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface WorkspaceShellProps {
   notebookId: string;
@@ -28,6 +31,8 @@ export function WorkspaceShell({
   const [activePage, setActivePage] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   function zoomIn() {
     setZoom((z) => Math.min(MAX_ZOOM, parseFloat((z + ZOOM_STEP).toFixed(2))));
@@ -122,6 +127,8 @@ export function WorkspaceShell({
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           onAddPage={addPage}
+          agentOpen={agentOpen}
+          onToggleAgent={() => setAgentOpen((v) => !v)}
         />
 
         {/* Body: sidebar + canvas */}
@@ -138,16 +145,48 @@ export function WorkspaceShell({
             onTemplateChange={handleTemplateChange}
           />
 
-          <PageCanvas
-            pages={pages}
-            activePage={activePage}
-            zoom={zoom}
-            onPageVisible={handlePageVisible}
-          />
-        </div>
+          <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1">
+            <ResizablePanel id="canvas" minSize="35%">
+              {/* The tool tray is anchored to this area, so it stays centred when the agent opens */}
+              <div className="relative flex h-full min-w-0">
+                <PageCanvas
+                  pages={pages}
+                  activePage={activePage}
+                  zoom={zoom}
+                  onPageVisible={handlePageVisible}
+                />
+                <DrawingToolbar activePageId={activePageId} />
+              </div>
+            </ResizablePanel>
 
-        {/* Floating drawing toolbar */}
-        <DrawingToolbar activePageId={activePageId} />
+            {agentOpen && !isMobile && (
+              <>
+                <ResizableHandle withHandle className="bg-white/[0.07]" />
+                <ResizablePanel id="agent" defaultSize="32%" minSize="24%" maxSize="55%">
+                  <AgentPanel
+                    notebookId={notebookId}
+                    pages={pages}
+                    activePageId={activePageId}
+                    onClose={() => setAgentOpen(false)}
+                    onPageCreated={handlePageAdded}
+                  />
+                </ResizablePanel>
+              </>
+            )}
+          </ResizablePanelGroup>      </div>
+
+        {/* Phones: the agent is a full-width sheet under the header */}
+        {agentOpen && isMobile && (
+          <div className="fixed inset-x-0 bottom-0 top-12 z-50">
+            <AgentPanel
+              notebookId={notebookId}
+              pages={pages}
+              activePageId={activePageId}
+              onClose={() => setAgentOpen(false)}
+              onPageCreated={handlePageAdded}
+            />
+          </div>
+        )}
       </div>
     </CanvasProvider>
   );

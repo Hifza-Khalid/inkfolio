@@ -17,6 +17,7 @@ import {
   Expand,
   Share2,
   MoreHorizontal,
+  Sparkles,
   Hand,
   Lasso,
   Shapes as ShapeIcon,
@@ -49,6 +50,8 @@ interface WorkspaceHeaderProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onAddPage: () => void;
+  agentOpen: boolean;
+  onToggleAgent: () => void;
 }
 
 interface ToolDef {
@@ -99,6 +102,8 @@ export function WorkspaceHeader({
   onZoomIn,
   onZoomOut,
   onAddPage,
+  agentOpen,
+  onToggleAgent,
 }: WorkspaceHeaderProps) {
   const {
     activeTool, setActiveTool,
@@ -547,6 +552,20 @@ export function WorkspaceHeader({
           </button>
 
           <div className="w-px h-5 mx-0.5" style={{ background: "rgba(255,255,255,0.08)" }} />
+
+          <button
+            onClick={onToggleAgent}
+            aria-pressed={agentOpen}
+            title="AI Agent"
+            className={cn(
+              "flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium transition-colors",
+              agentOpen ? "bg-violet-500/20 text-violet-300" : "text-zinc-400 hover:bg-violet-500/10 hover:text-violet-300"
+            )}
+            style={{ fontFamily: "system-ui" }}
+          >
+            <HugeiconsIcon icon={Sparkles} size={14} strokeWidth={1.8} color="currentColor" />
+            AI Agent
+          </button>
 
           <button
             title="Share"
