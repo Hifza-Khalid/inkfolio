@@ -133,7 +133,7 @@ function PageSheet({
   const {
     activeTool, setActiveTool, stickyColor,
     getElements, addElement, updateMany, beginChange, mutateElements,
-    setElements, selectedIds, setSelectedIds, notebookId,
+    setElements, selectedIds, setSelectedIds, notebookId, isLoaded, proposal,
   } = useCanvas();
   const toolSettings = useToolSettings();
 
@@ -147,6 +147,8 @@ function PageSheet({
 
   // ── Load elements once ─────────────────────────────────────────────────────
   useEffect(() => {
+    // Pages created by the agent are already populated in the store
+    if (isLoaded(pageId)) return;
     let cancelled = false;
     void fetch(`/api/notebooks/${notebookId}/pages/${pageId}/elements`)
       .then(async (res) => {
@@ -438,6 +440,14 @@ function PageSheet({
   }
 
   const elements = getElements(pageId);
+  const mine = proposal && proposal.pageId === pageId ? proposal : null;
+  const patches = mine?.updates ?? {};
+  const previews: CanvasElement[] = mine
+    ? [
+        ...elements.filter((el) => patches[el.id]).map((el) => ({ ...el, ...patches[el.id] })),
+        ...mine.adds,
+      ]
+    : [];
   const drawing = activeTool !== "select";
   const cursor =
     activeTool === "hand" ? "grab"
@@ -478,16 +488,33 @@ function PageSheet({
     >
       <PageTemplate template={page.template} scale={zoom} />
 
-      {elements.map((el) => (
+      {elements.map((el) =>
+        patches[el.id] ? null : (
+          <CanvasElementView
+            key={el.id}
+            el={el}
+            pageId={pageId}
+            zoom={zoom}
+            isSelected={selectedIds.includes(el.id)}
+            activeTool={activeTool}
+            onMouseDown={handleElementPointerDown}
+            onResizeStart={handleResizeStart}
+          />
+        )
+      )}
+
+      {/* AI proposal: outlined preview until the user presses Keep or Discard */}
+      {previews.map((el) => (
         <CanvasElementView
-          key={el.id}
+          key={`preview-${el.id}`}
           el={el}
           pageId={pageId}
           zoom={zoom}
-          isSelected={selectedIds.includes(el.id)}
+          isSelected={false}
           activeTool={activeTool}
           onMouseDown={handleElementPointerDown}
           onResizeStart={handleResizeStart}
+          preview
         />
       ))}
 
@@ -548,7 +575,7 @@ function PageSheet({
         {page.pageNumber}
       </div>
 
-      {elements.length === 0 && !liveInk && (
+      {elements.length === 0 && previews.length === 0 && !liveInk && (
         <div
           style={{
             position: "absolute", top: "45%", left: "50%",

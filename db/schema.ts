@@ -48,6 +48,24 @@ export const pageElements = pgTable("page_elements", {
   updatedAt:  timestamp("updated_at").defaultNow().notNull(),
 });
 
+// ─── AI agent documents ─────────────────────────────────────────────────────
+// Text extracted once at upload time (PDF / DOCX / TXT / MD). The agent
+// searches and reads these pages through tools instead of receiving the whole
+// file on every message, which keeps answers fast.
+export const agentDocuments = pgTable("agent_documents", {
+  id:         text("id").primaryKey(),
+  userId:     text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  notebookId: text("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+  name:       text("name").notNull(),
+  mime:       text("mime").notNull(),
+  pages:      jsonb("pages").$type<string[]>().notNull(),
+  pageCount:  integer("page_count").notNull(),
+  charCount:  integer("char_count").notNull(),
+  createdAt:  timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AgentDocument = typeof agentDocuments.$inferSelect;
+
 export type User        = typeof users.$inferSelect;
 export type NewUser     = typeof users.$inferInsert;
 export type Notebook    = typeof notebooks.$inferSelect;

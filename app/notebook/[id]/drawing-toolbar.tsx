@@ -121,12 +121,12 @@ export function DrawingToolbar({ activePageId, visible = true }: { activePageId:
 
   return (
     <div
-      className="nb-tray fixed inset-x-0 bottom-0 z-40 flex justify-center pointer-events-none"
+      className="nb-tray absolute inset-x-0 bottom-0 z-40 flex justify-center pointer-events-none"
       style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}
     >
       <style>{TRAY_CSS}</style>
 
-      <div ref={rootRef} className="relative pointer-events-auto max-w-[calc(100vw-12px)]">
+      <div ref={rootRef} className="relative pointer-events-auto max-w-[calc(100%-12px)]">
         {popoverTool && <ToolPopover tool={popoverTool} settings={settings} />}
 
         {/* The case */}
