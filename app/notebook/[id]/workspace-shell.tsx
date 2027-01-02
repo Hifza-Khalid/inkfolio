@@ -5,6 +5,8 @@ import { WorkspaceHeader } from "./workspace-header";
 import { PageSidebar } from "./page-sidebar";
 import { PageCanvas, type PageData } from "./page-canvas";
 import { DrawingToolbar } from "./drawing-toolbar";
+import { CanvasProvider } from "./canvas-store";
+import { CanvasShortcuts } from "./canvas-shortcuts";
 
 interface WorkspaceShellProps {
   notebookId: string;
@@ -55,7 +57,6 @@ export function WorkspaceShell({
       if (insertIdx === -1) {
         updated.push(page);
       } else {
-        // Re-number shifted pages
         updated.splice(insertIdx, 0, page);
         for (let i = insertIdx + 1; i < updated.length; i++) {
           if (updated[i].id !== page.id) updated[i] = { ...updated[i], pageNumber: updated[i].pageNumber + 1 };
@@ -69,7 +70,6 @@ export function WorkspaceShell({
   const handlePageDeleted = useCallback((pageId: string) => {
     setPages((prev) => {
       const without = prev.filter((p) => p.id !== pageId);
-      // Re-number
       return without.map((p, i) => ({ ...p, pageNumber: i + 1 }));
     });
     setActivePage((prev) => Math.max(1, prev - 1));
@@ -100,48 +100,55 @@ export function WorkspaceShell({
     setActivePage(pageNumber);
   }, []);
 
+  // Derive activePageId from activePage number
+  const activePageId = pages.find((p) => p.pageNumber === activePage)?.id ?? pages[0]?.id ?? "";
+
   return (
-    <div
-      className="flex flex-col h-screen overflow-hidden"
-      style={{ background: "#0d0d0f", color: "#e4e4e7" }}
-    >
-      {/* Header */}
-      <WorkspaceHeader
-        notebookTitle={notebookTitle}
-        notebookId={notebookId}
-        sidebarOpen={sidebarOpen}
-        zoom={zoom}
-        pageCount={pages.length}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onZoomIn={zoomIn}
-        onZoomOut={zoomOut}
-        onAddPage={addPage}
-      />
-
-      {/* Body: sidebar + canvas */}
-      <div className="flex flex-1 overflow-hidden">
-        <PageSidebar
-          open={sidebarOpen}
+    <CanvasProvider notebookId={notebookId}>
+      <CanvasShortcuts activePageId={activePageId} />
+      <div
+        className="flex flex-col h-screen overflow-hidden"
+        style={{ background: "#0d0d0f", color: "#e4e4e7" }}
+      >
+        {/* Header */}
+        <WorkspaceHeader
+          notebookTitle={notebookTitle}
           notebookId={notebookId}
-          pages={pages}
-          activePage={activePage}
-          onPageSelect={setActivePage}
-          onPageAdded={handlePageAdded}
-          onPageDeleted={handlePageDeleted}
-          onPageDuplicated={handlePageDuplicated}
-          onTemplateChange={handleTemplateChange}
-        />
-
-        <PageCanvas
-          pages={pages}
-          activePage={activePage}
+          sidebarOpen={sidebarOpen}
           zoom={zoom}
-          onPageVisible={handlePageVisible}
+          pageCount={pages.length}
+          activePageId={activePageId}
+          onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onAddPage={addPage}
         />
-      </div>
 
-      {/* Floating drawing toolbar */}
-      <DrawingToolbar />
-    </div>
+        {/* Body: sidebar + canvas */}
+        <div className="flex flex-1 overflow-hidden">
+          <PageSidebar
+            open={sidebarOpen}
+            notebookId={notebookId}
+            pages={pages}
+            activePage={activePage}
+            onPageSelect={setActivePage}
+            onPageAdded={handlePageAdded}
+            onPageDeleted={handlePageDeleted}
+            onPageDuplicated={handlePageDuplicated}
+            onTemplateChange={handleTemplateChange}
+          />
+
+          <PageCanvas
+            pages={pages}
+            activePage={activePage}
+            zoom={zoom}
+            onPageVisible={handlePageVisible}
+          />
+        </div>
+
+        {/* Floating drawing toolbar */}
+        <DrawingToolbar />
+      </div>
+    </CanvasProvider>
   );
 }

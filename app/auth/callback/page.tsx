@@ -18,6 +18,7 @@ export default function AuthCallbackPage() {
     const errorMsg = params.get("error");
 
     if (errorMsg) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- URL fragment is only readable on the client
       setError(decodeURIComponent(errorMsg));
       return;
     }

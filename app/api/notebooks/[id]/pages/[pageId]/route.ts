@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "@/lib/current-user";
 import { db } from "@/db";
-import { notebooks, pages } from "@/db/schema";
-import { and, eq, asc, ne } from "drizzle-orm";
+import { notebooks, pages, pageElements } from "@/db/schema";
+import { and, eq, asc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 type Params = { params: Promise<{ id: string; pageId: string }> };
@@ -122,6 +122,21 @@ export async function POST(req: NextRequest, { params }: Params) {
       content: source.content ?? "",
     })
     .returning();
+
+  // Copy the source page's elements onto the duplicate
+  const srcEls = await db.select().from(pageElements).where(eq(pageElements.pageId, source.id));
+  if (srcEls.length > 0) {
+    await db.insert(pageElements).values(
+      srcEls.map((e) => ({
+        id: randomUUID(),
+        pageId: dup.id,
+        notebookId,
+        kind: e.kind,
+        x: e.x, y: e.y, width: e.width, height: e.height, zIndex: e.zIndex,
+        props: { ...(e.props as Record<string, unknown>), pageId: dup.id },
+      }))
+    );
+  }
 
   return NextResponse.json(dup, { status: 201 });
 }
