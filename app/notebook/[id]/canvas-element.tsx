@@ -8,6 +8,7 @@
 import React, { useState, useEffect } from "react";
 import "katex/dist/katex.min.css";
 import { useCanvas, type CanvasElement } from "./canvas-store";
+import { StrokeSvg } from "./stroke";
 
 // ─── Sticky note ─────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ function StickyNoteEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
           cursor: "text",
           width: "100%",
         }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
       />
     </div>
   );
@@ -172,7 +173,7 @@ function TextEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
         cursor: "text",
         borderRadius: 4 * zoom,
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     />
   );
 }
@@ -219,7 +220,7 @@ function FileCardEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
         boxSizing: "border-box",
         overflow: "hidden",
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <div
         style={{
@@ -274,7 +275,7 @@ function InsertTableEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
   }
 
   return (
-    <div style={{ width: "100%", height: "100%", overflow: "auto" }} onMouseDown={(e) => e.stopPropagation()}>
+    <div style={{ width: "100%", height: "100%", overflow: "auto" }} onPointerDown={(e) => e.stopPropagation()}>
       <table style={{ borderCollapse: "collapse", fontSize: 12 * zoom, fontFamily: "system-ui" }}>
         <tbody>
           {data.map((row, r) => (
@@ -363,7 +364,7 @@ function InsertCodeEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
           lineHeight: 1.6,
           boxSizing: "border-box",
         }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
       />
     </div>
   );
@@ -428,7 +429,7 @@ function InsertEquationEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
               fontFamily: "monospace",
               outline: "none",
             }}
-            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
           />
           <div
             dangerouslySetInnerHTML={{ __html: rendered }}
@@ -498,7 +499,7 @@ function InsertListEl({
         fontFamily: "system-ui",
         fontSize: 13 * zoom,
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       {items.map((item, i) => (
         <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8 * zoom, marginBottom: 4 * zoom }}>
@@ -588,7 +589,7 @@ function InsertLinkEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
         src={meta.videoUrl}
         controls
         style={{ width: "100%", height: "100%", borderRadius: 8 * zoom, background: "#000" }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
       />
     );
   }
@@ -622,7 +623,7 @@ function InsertLinkEl({ el, zoom }: { el: CanvasElement; zoom: number }) {
         textDecoration: "none",
         boxSizing: "border-box",
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       {meta.image && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -681,6 +682,7 @@ export function CanvasElementView({
   function renderContent() {
     switch (el.kind) {
       case "sticky": return <StickyNoteEl el={el} zoom={zoom} />;
+      case "stroke": return <StrokeSvg el={el} zoom={zoom} interactive={isSelectTool} />;
       case "shape":  return <ShapeEl el={el} zoom={zoom} />;
       case "image":  return <ImageEl el={el} zoom={zoom} />;
       case "file":   return <FileCardEl el={el} zoom={zoom} />;
@@ -719,7 +721,7 @@ export function CanvasElementView({
   return (
     <div
       data-element-id={el.id}
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         if (isSelectTool) onMouseDown(e, el.id);
       }}
       style={{
@@ -730,7 +732,9 @@ export function CanvasElementView({
         height: el.height * zoom,
         zIndex: el.zIndex + 10,
         cursor: isSelectTool ? "move" : "default",
-        pointerEvents: isSelectTool ? "auto" : "none",
+        // Strokes are hit-tested on their painted path only (see StrokeSvg)
+        pointerEvents: isSelectTool && el.kind !== "stroke" ? "auto" : "none",
+        touchAction: isSelectTool ? "none" : undefined,
         outline: isSelected ? `2px solid #38bdf8` : "none",
         outlineOffset: 2,
         boxSizing: "border-box",
@@ -743,7 +747,9 @@ export function CanvasElementView({
         style={{
           width: "100%",
           height: "100%",
-          pointerEvents: isSelectTool && (isSelected || el.kind === "image" || el.kind === "shape") ? "auto" : "none",
+          pointerEvents:
+            el.kind === "stroke" ? "none"
+            : isSelectTool && (isSelected || el.kind === "image" || el.kind === "shape") ? "auto" : "none",
         }}
       >
         {renderContent()}
@@ -754,7 +760,7 @@ export function CanvasElementView({
         handles.map((h) => (
           <div
             key={h}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.stopPropagation();
               onResizeStart(e, el.id, h);
             }}
@@ -766,6 +772,8 @@ export function CanvasElementView({
               border: "1.5px solid #38bdf8",
               borderRadius: 2,
               zIndex: 1,
+              pointerEvents: "auto",
+              touchAction: "none",
               ...handlePositions[h],
             }}
           />

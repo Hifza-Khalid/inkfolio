@@ -76,7 +76,7 @@ const SHAPE_OPTIONS: { id: ToolId; label: string; icon: ToolDef["icon"] }[] = [
 
 const MAIN_TOOLS: ToolDef[] = [
   { id: "select",      icon: Cursor,      label: "Select",     shortcut: "V" },
-  { id: "hand",        icon: Hand,        label: "Pan",        shortcut: "H" },
+  { id: "hand",        icon: Hand,        label: "Pan",        shortcut: "hold Space" },
   { id: "lasso",       icon: Lasso,       label: "Lasso",      shortcut: "L" },
   { id: "text",        icon: TextCursor,  label: "Text",       shortcut: "T" },
   { id: "sticky",      icon: StickyNote,  label: "Sticky Note",shortcut: "N" },

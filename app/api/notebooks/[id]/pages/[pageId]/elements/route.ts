@@ -8,7 +8,7 @@ import { getPresignedDownloadUrl } from "@/lib/s3";
 type Params = { params: Promise<{ id: string; pageId: string }> };
 
 const KINDS = new Set([
-  "sticky", "shape", "image", "file", "text",
+  "sticky", "stroke", "shape", "image", "file", "text",
   "insert-table", "insert-link", "insert-code", "insert-equation",
   "insert-list", "insert-olist", "insert-checklist",
 ]);
@@ -74,6 +74,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   const body = (await req.json().catch(() => null)) as {
+    /** ids of every element on the page; rows not listed here are deleted */
+    ids?: string[];
     elements?: Array<{
       id: string; kind: string; x: number; y: number;
       width: number; height: number; zIndex: number;
@@ -86,9 +88,16 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   const keyPrefix = `page-assets/${user.id}/`;
+  const MAX_PROPS_BYTES = 1_000_000;
   const valid = body.elements.filter(
-    (e) => typeof e.id === "string" && e.id.length > 0 && KINDS.has(e.kind)
+    (e) =>
+      typeof e.id === "string" && e.id.length > 0 && KINDS.has(e.kind) &&
+      JSON.stringify(e.props ?? {}).length <= MAX_PROPS_BYTES
   );
+  // Without `ids` the body is the full list (older clients)
+  const keepIds = Array.isArray(body.ids)
+    ? body.ids.filter((i): i is string => typeof i === "string")
+    : valid.map((e) => e.id);
 
   const now = new Date();
   await db.transaction(async (tx) => {
@@ -122,7 +131,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         });
     }
 
-    const ids = valid.map((e) => e.id);
+    const ids = keepIds;
     await tx
       .delete(pageElements)
       .where(

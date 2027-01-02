@@ -27,6 +27,10 @@ export type ToolId =
   | "shape-ellipse"
   | "shape-line"
   | "shape-arrow"
+  | "pen"
+  | "pencil"
+  | "highlighter"
+  | "eraser"
   | "image"
   | "file";
 
@@ -34,6 +38,7 @@ export interface CanvasElement {
   id: string;
   kind:
     | "sticky"
+    | "stroke"
     | "shape"
     | "image"
     | "file"
@@ -75,6 +80,8 @@ interface CanvasCtx {
   /** Push one undo step before a continuous gesture (drag / resize). */
   beginChange: (pageId: string) => void;
   deleteElements: (pageId: string, ids: string[]) => void;
+  /** Replace a page's elements without an undo step (call beginChange first). */
+  mutateElements: (pageId: string, els: CanvasElement[]) => void;
   setElements: (pageId: string, els: CanvasElement[]) => void;
   selectedIds: string[];
   setSelectedIds: (ids: string[]) => void;
@@ -119,6 +126,8 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const dirtyPages = useRef<Set<string>>(new Set());
   const loadedPages = useRef<Set<string>>(new Set());
+  // Last element objects the server has, so saves only send what changed
+  const savedRefs = useRef<Record<string, Map<string, CanvasElement>>>({});
   const typingOpen = useRef<Record<string, boolean>>({});
   const notebookIdRef = useRef(notebookId);
   const selectedIdsRef = useRef<string[]>([]);
@@ -144,15 +153,30 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
     redoStack.current[pageId] = [];
   }
 
+  /** Only elements changed since the last successful save, plus every id on the page. */
+  function buildPayload(pageId: string) {
+    const els = elementsRef.current[pageId] ?? [];
+    const saved = savedRefs.current[pageId];
+    return {
+      elements: els.filter((e) => saved?.get(e.id) !== e),
+      ids: els.map((e) => e.id),
+    };
+  }
+
   async function doSave(pageId: string) {
-    const elements = elementsRef.current[pageId] ?? [];
+    const payload = buildPayload(pageId);
     try {
       const res = await fetch(`/api/notebooks/${notebookIdRef.current}/pages/${pageId}/elements`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ elements }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
+        const keep = new Set(payload.ids);
+        const map = new Map(savedRefs.current[pageId] ?? []);
+        map.forEach((_v, k) => { if (!keep.has(k)) map.delete(k); });
+        payload.elements.forEach((e) => map.set(e.id, e));
+        savedRefs.current[pageId] = map;
         dirtyPages.current.delete(pageId);
         if (dirtyPages.current.size === 0) setSaveStatus("saved");
       } else {
@@ -179,7 +203,7 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
           method: "PATCH",
           keepalive: true,
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ elements: elementsRef.current[pageId] ?? [] }),
+          body: JSON.stringify(buildPayload(pageId)),
         });
       });
     }
@@ -191,6 +215,7 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
 
   function setElements(pageId: string, els: CanvasElement[]) {
     elementsRef.current[pageId] = els;
+    savedRefs.current[pageId] = new Map(els.map((e) => [e.id, e]));
     loadedPages.current.add(pageId);
     rerender();
   }
@@ -225,6 +250,12 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
   function updateMany(pageId: string, patches: Record<string, Partial<CanvasElement>>) {
     const prev = elementsRef.current[pageId] ?? [];
     elementsRef.current[pageId] = prev.map((e) => (patches[e.id] ? { ...e, ...patches[e.id] } : e));
+    rerender();
+    scheduleSave(pageId);
+  }
+
+  function mutateElements(pageId: string, els: CanvasElement[]) {
+    elementsRef.current[pageId] = els;
     rerender();
     scheduleSave(pageId);
   }
@@ -316,6 +347,7 @@ export function CanvasProvider({ notebookId, children }: ProviderProps) {
     updateMany,
     beginChange,
     deleteElements,
+    mutateElements,
     setElements,
     selectedIds,
     setSelectedIds,

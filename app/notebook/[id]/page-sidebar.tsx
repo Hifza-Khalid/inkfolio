@@ -19,6 +19,7 @@ import {
 import { PageTemplate, templateLabel } from "./page-template";
 import { cn } from "@/lib/utils";
 import type { PageData } from "./page-canvas";
+import { PageThumbElements } from "./page-thumb-elements";
 
 interface PageSidebarProps {
   open: boolean;
@@ -221,6 +222,7 @@ function PageThumbnailItem({
           }}
         >
           <PageTemplate template={page.template} scale={scale} />
+          <PageThumbElements pageId={page.id} scale={scale} />
         </div>
 
         {/* Page number */}

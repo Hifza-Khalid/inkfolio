@@ -5,7 +5,10 @@ import { useCanvas, type ToolId } from "./canvas-store";
 
 const TOOL_KEYS: Record<string, ToolId> = {
   v: "select",
-  h: "hand",
+  p: "pen",
+  b: "pencil",
+  h: "highlighter",
+  e: "eraser",
   l: "lasso",
   t: "text",
   n: "sticky",
